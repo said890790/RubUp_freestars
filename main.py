@@ -7,15 +7,12 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-BOT_TOKEN = 9238358203: AAGAM-P-
-fpTp12C3Uk-4wLoffAuEolub9MY
+BOT_TOKEN = "9238358203:AAGAM-P-fpTp12C3Uk-4wLoffAuEolub9MY"
 APP_URL = "https://onrender.com"
 
 app = FastAPI()
 
 def bot_polling():
-    if "ВСТАВЬ" in BOT_TOKEN:
-        return
     offset = 0
     while True:
         try:
