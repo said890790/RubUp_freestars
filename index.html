@@ -1,0 +1,145 @@
+DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RubUp Stars</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        body { font-family: sans-serif; background: #12141c; color: #fff; margin: 0; padding: 16px; }
+        .card { background: #1c1f2b; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+        .balance-box { display: flex; justify-content: space-between; align-items: center; font-size: 20px; font-weight: bold; }
+        .star { color: #ffcc00; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 10px; font-weight: bold; font-size: 15px; cursor: pointer; margin-top: 8px; }
+        .btn-claim { background: #2ecc71; color: #000; }
+        .btn-claim:disabled { background: #3b4054; color: #888; cursor: not-allowed; }
+        .btn-red { background: #e74c3c; color: #fff; }
+        .btn-green { background: #2ecc71; color: #000; }
+        .btn-black { background: #2c3e50; color: #fff; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+        input { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #333; background: #12141c; color: #fff; font-size: 16px; }
+        .task-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #2a2e3f; }
+        .task-item:last-child { border-bottom: none; }
+        .task-item button { width: auto; margin: 0; padding: 8px 14px; background: #3498db; color: #fff; }
+        .task-item button:disabled { background: #2a2e3f; color: #777; }
+        #result { text-align: center; font-size: 16px; margin-top: 10px; min-height: 22px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card balance-box">
+    <span>Баланс:</span>
+    <span><span id="balance">0</span> <span class="star">⭐</span></span>
+</div>
+
+<div class="card">
+    <div style="font-weight: bold; margin-bottom: 6px;">🎁 Бесплатный бонус (каждые 5 мин)</div>
+    <button id="claimBtn" class="btn-claim" onclick="claimBonus()">Забрать 10 000 ⭐</button>
+</div>
+
+<div class="card">
+    <div style="font-weight: bold; margin-bottom: 10px;">🎰 Рулетка</div>
+    <input type="number" id="betInput" value="1000" min="100" placeholder="Сумма ставки">
+    <div class="grid-3">
+        <button class="btn-red" onclick="spin('red')">Красное (x2)</button>
+        <button class="btn-green" onclick="spin('green')">Зеро (x14)</button>
+        <button class="btn-black" onclick="spin('black')">Черное (x2)</button>
+    </div>
+    <div id="result"></div>
+</div>
+
+<div class="card">
+    <div style="font-weight: bold; margin-bottom: 6px;">📋 Легкие задания (+5 000 ⭐)</div>
+    <div class="task-item">
+        <span>Подписаться на наш ТГК</span>
+        <button id="task_tg" onclick="doTask('task_tg', 'https://t.me')">+5 000 ⭐</button>
+    </div>
+    <div class="task-item">
+        <span>Посмотреть пост дня</span>
+        <button id="task_post" onclick="doTask('task_post', 'https://t.me')">+5 000 ⭐</button>
+    </div>
+</div>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+    const userId = tg.initDataUnsafe?.user?.id || 123456789;
+    let waitSeconds = 0;
+
+    async function api(url, body) {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body)
+        });
+        return await res.json();
+    }
+
+    async function loadState() {
+        const data = await api('/api/state', {user_id: userId});
+        document.getElementById('balance').innerText = data.balance.toLocaleString();
+        waitSeconds = data.wait_seconds;
+        data.tasks.forEach(t => {
+            const btn = document.getElementById(t);
+            if (btn) { btn.innerText = 'Готово'; btn.disabled = true; }
+        });
+    }
+
+    setInterval(() => {
+        const btn = document.getElementById('claimBtn');
+        if (waitSeconds > 0) {
+            waitSeconds--;
+            const m = String(Math.floor(waitSeconds / 60)).padStart(2, '0');
+            const s = String(waitSeconds % 60).padStart(2, '0');
+            btn.disabled = true;
+            btn.innerText = `Следующий бонус через ${m}:${s}`;
+        } else {
+            btn.disabled = false;
+            btn.innerText = 'Забрать 10 000 ⭐';
+        }
+    }, 1000);
+
+    async function claimBonus() {
+        const data = await api('/api/claim', {user_id: userId});
+        if (data.ok) {
+            document.getElementById('balance').innerText = data.balance.toLocaleString();
+            waitSeconds = data.wait_seconds;
+        }
+    }
+
+    async function doTask(taskId, link) {
+        window.open(link, '_blank');
+        const btn = document.getElementById(taskId);
+        btn.innerText = 'Проверка...';
+        btn.disabled = true;
+        setTimeout(async () => {
+            const data = await api('/api/task', {user_id: userId, task_id: taskId});
+            if (data.ok) {
+                document.getElementById('balance').innerText = data.balance.toLocaleString();
+                btn.innerText = 'Готово';
+            }
+        }, 3000);
+    }
+
+    async function spin(color) {
+        const bet = parseInt(document.getElementById('betInput').value);
+        const resEl = document.getElementById('result');
+        resEl.innerText = 'Крутим...';
+        const data = await api('/api/spin', {user_id: userId, bet: bet, color: color});
+        if (!data.ok) {
+            resEl.innerText = data.error;
+            return;
+        }
+        document.getElementById('balance').innerText = data.balance.toLocaleString();
+        const names = {red: 'Красное 🔴', black: 'Черное ⚫', green: 'Зеро 🟢'};
+        if (data.win_amount > 0) {
+            resEl.innerText = `Выпало ${names[data.win_color]}! Выигрыш: +${data.win_amount.toLocaleString()} ⭐`;
+        } else {
+            resEl.innerText = `Выпало ${names[data.win_color]}. Попробуй еще раз!`;
+        }
+    }
+
+    loadState();
+</script>
+</body>
+</html>
