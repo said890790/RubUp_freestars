@@ -1,11 +1,44 @@
 import sqlite3
 import time
 import random
+import threading
+import requests
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+BOT_TOKEN = 9238358203: AAGAM-P-
+fpTp12C3Uk-4wLoffAuEolub9MY
+APP_URL = "https://onrender.com"
+
 app = FastAPI()
+
+def bot_polling():
+    if "ВСТАВЬ" in BOT_TOKEN:
+        return
+    offset = 0
+    while True:
+        try:
+            url = f"https://telegram.org{BOT_TOKEN}/getUpdates?offset={offset}&timeout=30"
+            res = requests.get(url, timeout=35).json()
+            for item in res.get("result", []):
+                offset = item["update_id"] + 1
+                msg = item.get("message", {})
+                chat_id = msg.get("chat", {}).get("id")
+                if chat_id:
+                    requests.post(f"https://telegram.org{BOT_TOKEN}/sendMessage", json={
+                        "chat_id": chat_id,
+                        "text": "👋 Добро пожаловать в RubUp Stars!\nЗабирай 10 000 ⭐ каждые 5 минут и крути рулетку.",
+                        "reply_markup": {
+                            "inline_keyboard": [[
+                                {"text": "🎰 Играть в RubUp Stars", "web_app": {"url": APP_URL}}
+                            ]]
+                        }
+                    })
+        except Exception:
+            time.sleep(3)
+
+threading.Thread(target=bot_polling, daemon=True).start()
 
 def init_db():
     conn = sqlite3.connect("game.db")
