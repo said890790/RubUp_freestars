@@ -446,46 +446,117 @@ def api_sell_nft(req: SellReq):
         )
 
     return {"ok": True, "balance": new_balance, "inventory": inventory}
+import hashlib
+import hmac
+import json
+import secrets
+from typing import Optional
+from urllib.parse import parse_qsl
+
+
+class UpgradeIn(BaseModel):
+    user_id: int
+    init_data: str = ""
+    index: Optional[int] = None
+    stars: Optional[int] = None
+    target: str
+
+
+def check_telegram(init_data, user_id):
+    if not BOT_TOKEN:
+        return False
+    try:
+        data = dict(parse_qsl(init_data, keep_blank_values=True))
+        received = data.pop("hash")
+        text = "\n".join(f"{k}={data[k]}" for k in sorted(data))
+        key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+        good = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+        fresh = time.time() - int(data["auth_date"]) < 86400
+        same = json.loads(data["user"])["id"] == user_id
+        return hmac.compare_digest(good, received) and fresh and same
+    except Exception:
+        return False
+
+
+import hashlib
+import hmac
+import json
+import secrets
+from typing import Optional
+from urllib.parse import parse_qsl
+
+
+class UpgradeIn(BaseModel):
+    user_id: int
+    init_data: str = ""
+    index: Optional[int] = None
+    stars: Optional[int] = None
+    target: str
+
+
+def check_telegram(init_data, user_id):
+    if not BOT_TOKEN:
+        return False
+    try:
+        data = dict(parse_qsl(init_data, keep_blank_values=True))
+        received = data.pop("hash")
+        text = "\n".join(f"{k}={data[k]}" for k in sorted(data))
+        key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+        good = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+        fresh = time.time() - int(data["auth_date"]) < 86400
+        same = json.loads(data["user"])["id"] == user_id
+        return hmac.compare_digest(good, received) and fresh and same
+    except Exception:
+        return False
 
 
 @app.post("/api/upgrade")
-def api_upgrade(req: UpgradeReq):
+def api_upgrade(req: UpgradeIn):
+    if not check_telegram(req.init_data, req.user_id):
+        return {"ok": False, "error": "Откройте игру заново через бота"}
+    if req.target not in NFT_CATALOG:
+        return {"ok": False, "error": "Нет такого подарка"}
+
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
-            "SELECT inventory FROM users WHERE user_id = ?", (req.user_id,)
+            "SELECT balance, inventory FROM users WHERE user_id = ?",
+            (req.user_id,)
         ).fetchone()
-
         if not row:
             return {"ok": False, "error": "Пользователь не найден"}
 
+        balance = row["balance"]
         inventory = row["inventory"].split(",") if row["inventory"] else []
-        if req.inventory_index >= len(inventory):
-            return {"ok": False, "error": "Предмет не найден"}
-        if req.target_key not in NFT_CATALOG:
-            return {"ok": False, "error": "Целевой NFT не найден"}
 
-        source_key = inventory[req.inventory_index]
-        source_price = NFT_CATALOG.get(source_key, {}).get("price", 0)
-        target_price = NFT_CATALOG[req.target_key]["price"]
+        if req.index is not None:
+            if not 0 <= req.index < len(inventory):
+                return {"ok": False, "error": "Предмет не найден"}
+            stake = NFT_CATALOG.get(inventory[req.index], {}).get("price", 0)
+        else:
+            stake = req.stars or 0
+            if not 100 <= stake <= balance:
+                return {"ok": False, "error": "Недостаточно звёзд (минимум 100)"}
 
-        if source_price <= 0 or target_price <= source_price:
-            return {
-                "ok": False,
-                "error": "Выбери NFT дороже своего предмета"
-            }
+        price = NFT_CATALOG[req.target]["price"]
+        if stake <= 0 or price <= stake:
+            return {"ok": False, "error": "Цель должна быть дороже ставки"}
 
-        chance = min(95.0, source_price / target_price * 100)
-        won = random.random() * 100 < chance
+        chance = min(0.75, 0.95 * stake / price)
+        roll = secrets.randbelow(1_000_000) / 1_000_000
+        win = roll < chance
 
-        inventory.pop(req.inventory_index)
-        if won:
-            inventory.append(req.target_key)
+        if req.index is not None:
+            inventory.pop(req.index)
+        else:
+            balance -= stake
+        if win:
+            inventory.append(req.target)
 
-        save_inventory(conn, req.user_id, inventory)
+        conn.execute(
+            "UPDATE users SET balance = ?, inventory = ? WHERE user_id = ?",
+            (balance, ",".join(inventory), req.user_id)
+        )
 
-    return {
-        "ok": True, "won": won, "chance": round(chance, 2),
-        "source_key": source_key, "target_key": req.target_key,
-        "inventory": inventory
-    }
+    return {"ok": True, "win": win, "roll": roll,
+            "balance": balance, "inventory": inventory}
