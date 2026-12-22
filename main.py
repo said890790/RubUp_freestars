@@ -1,12 +1,24 @@
 import os
-import sqlite3
-import time
-import random
-import threading
-import requests
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+import telebot
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+WEBAPP_URL = "https://onrender.com"  # замени на свою ссылку с Render
+
+bot = telebot.TeleBot(BOT_TOKEN)
+
+@bot.message_handler(commands=['start'])
+def start(message):
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton("🎮 Играть в StarPlay", web_app=WebAppInfo(url=WEBAPP_URL)))
+    bot.send_message(
+        message.chat.id,
+        "Добро пожаловать в StarPlay! Забирай 10 000 ⭐ каждые 5 минут и выбивай NFT:",
+        reply_markup=markup
+    )
+
+bot.infinity_polling()
+
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 APP_URL = "https://onrender.com"
