@@ -510,6 +510,38 @@ def check_telegram(init_data, user_id):
         return False
 
 
+import hashlib
+import hmac
+import json
+import secrets
+from typing import Optional
+from urllib.parse import parse_qsl
+
+
+class UpgradeIn(BaseModel):
+    user_id: int
+    init_data: str = ""
+    index: Optional[int] = None
+    stars: Optional[int] = None
+    target: str
+
+
+def check_telegram(init_data, user_id):
+    if not BOT_TOKEN:
+        return False
+    try:
+        data = dict(parse_qsl(init_data, keep_blank_values=True))
+        received = data.pop("hash")
+        text = "\n".join(f"{k}={data[k]}" for k in sorted(data))
+        key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+        good = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+        fresh = time.time() - int(data["auth_date"]) < 86400
+        same = json.loads(data["user"])["id"] == user_id
+        return hmac.compare_digest(good, received) and fresh and same
+    except Exception:
+        return False
+
+
 @app.post("/api/upgrade")
 def api_upgrade(req: UpgradeIn):
     if not check_telegram(req.init_data, req.user_id):
