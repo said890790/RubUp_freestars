@@ -446,5 +446,94 @@
 
     setTimeout(loadState, 300);
 </script>
+// Апгрейд подарков. Подключить перед </body>, после основного <script>:
+// <script src="upgrade.js"></script>
+(() => {
+  const css = `
+  .game-switcher{grid-template-columns:repeat(4,1fr)}
+  .up-wheel{position:relative;width:220px;height:220px;margin:4px auto 14px;border-radius:50%;background:#262c45}
+  .up-wheel::before{content:'';position:absolute;inset:16px;border-radius:50%;background:#121522}
+  .up-info{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:34px}
+  .up-info small{font-size:12px;color:#8c96b8}
+  .up-needle{position:absolute;inset:0;pointer-events:none}
+  .up-needle::after{content:'';position:absolute;left:calc(50% - 8px);top:-4px;border:8px solid transparent;border-top:20px solid #fff}
+  .up-sel{width:100%;margin-bottom:8px;padding:12px;border-radius:12px;background:#090b12;color:#fff;border:1px solid #2c324d;font-size:16px;font-weight:700}`;
+  document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
+  document.querySelector('.game-switcher').insertAdjacentHTML('beforeend',
+    `<div class="g-tab" id="upTab">⬆️ Апгрейд</div>`);
+  document.getElementById('tab-game').insertAdjacentHTML('beforeend', `
+  <div id="sub-upgrade" class="subgame card">
+    <div class="title"><span>⬆️ Апгрейд подарка</span></div>
+    <div class="up-wheel" id="upWheel">
+      <div class="up-info"><span id="upChance">0%</span><small>шанс</small></div>
+      <div class="up-needle" id="upNeedle"></div>
+    </div>
+    <select id="upFrom" class="up-sel"></select>
+    <input id="upStars" class="up-sel" type="number" min="100" value="1000">
+    <select id="upTo" class="up-sel"></select>
+    <button id="upBtn" class="main-btn">Улучшить</button>
+    <div id="upMsg" class="msg-box">Выбери ставку и цель</div>
+  </div>`);
+
+  const $ = id => document.getElementById(id);
+  let busy = false, angle = 0;
+
+  function stake() {
+    if ($('upFrom').value === 'stars') return parseInt($('upStars').value) || 0;
+    const item = catalog[inventory[+$('upFrom').value]];
+    return item ? item.price : 0;
+  }
+  // Только для показа. Настоящий шанс считает сервер.
+  function chance() {
+    const target = catalog[$('upTo').value], s = stake();
+    return target && s > 0 && target.price > s ? Math.min(0.75, 0.95 * s / target.price) : 0;
+  }
+  function draw() {
+    const c = chance();
+    $('upStars').style.display = $('upFrom').value === 'stars' ? '' : 'none';
+    $('upChance').innerText = (c * 100).toFixed(1) + '%';
+    $('upWheel').style.background = `conic-gradient(#2ecc71 ${c * 360}deg,#262c45 0)`;
+    $('upBtn').disabled = busy || !c;
+  }
+  function fill() {
+    const from = $('upFrom').value, to = $('upTo').value;
+    $('upFrom').innerHTML = '<option value="stars">Поставить звёзды ⭐</option>' +
+      inventory.map((k, i) => catalog[k] ? `<option value="${i}">${catalog[k].name} (${catalog[k].price} ⭐)</option>` : '').join('');
+    $('upTo').innerHTML = '<option value="">Что хочешь получить?</option>' +
+      Object.keys(catalog).map(k => `<option value="${k}">${catalog[k].name} (${catalog[k].price} ⭐)</option>`).join('');
+    if ([...$('upFrom').options].some(o => o.value === from)) $('upFrom').value = from;
+    $('upTo').value = to;
+    draw();
+  }
+
+  $('upTab').onclick = function () { switchSubGame('upgrade', this); fill(); };
+  ['upFrom', 'upTo', 'upStars'].forEach(id => $(id).oninput = draw);
+
+  $('upBtn').onclick = async () => {
+    if (busy || !chance()) return;
+    busy = true; draw(); $('upMsg').innerText = 'Крутим...';
+    const gift = $('upFrom').value !== 'stars';
+    const data = await api('/api/upgrade', {
+      user_id: userId, init_data: tg ? tg.initData : '',
+      index: gift ? +$('upFrom').value : null,
+      stars: gift ? null : stake(),
+      target: $('upTo').value
+    });
+    if (!data || !data.ok) {
+      $('upMsg').innerText = (data && data.error) || 'Ошибка сервера';
+      busy = false; draw(); return;
+    }
+    angle += 1800 + ((data.roll * 360 - angle % 360) + 360) % 360;
+    $('upNeedle').style.transition = 'transform 4s cubic-bezier(.1,.8,.2,1)';
+    $('upNeedle').style.transform = `rotate(${angle}deg)`;
+    setTimeout(() => {
+      inventory = data.inventory; renderInventory();
+      $('balance').innerText = data.balance.toLocaleString();
+      $('upMsg').innerText = data.win ? '🎉 Получилось! Подарок в инвентаре' : 'Не повезло, ставка сгорела';
+      busy = false; fill();
+    }, 4100);
+  };
+})();
+</script>
 </body>
 </html>
