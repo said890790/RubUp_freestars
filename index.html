@@ -498,42 +498,127 @@
   function fill() {
     const from = $('upFrom').value, to = $('upTo').value;
     $('upFrom').innerHTML = '<option value="stars">Поставить звёзды ⭐</option>' +
-      inventory.map((k, i) => catalog[k] ? `<option value="${i}">${catalog[k].name} (${catalog[k].price} ⭐)</option>` : '').join('');
-    $('upTo').innerHTML = '<option value="">Что хочешь получить?</option>' +
-      Object.keys(catalog).map(k => `<option value="${k}">${catalog[k].name} (${catalog[k].price} ⭐)</option>`).join('');
-    if ([...$('upFrom').options].some(o => o.value === from)) $('upFrom').value = from;
-    $('upTo').value = to;
-    draw();
-  }
-
-  $('upTab').onclick = function () { switchSubGame('upgrade', this); fill(); };
-  ['upFrom', 'upTo', 'upStars'].forEach(id => $(id).oninput = draw);
-
-  $('upBtn').onclick = async () => {
-    if (busy || !chance()) return;
-    busy = true; draw(); $('upMsg').innerText = 'Крутим...';
-    const gift = $('upFrom').value !== 'stars';
-    const data = await api('/api/upgrade', {
-      user_id: userId, init_data: tg ? tg.initData : '',
-      index: gift ? +$('upFrom').value : null,
-      stars: gift ? null : stake(),
-      target: $('upTo').value
-    });
-    if (!data || !data.ok) {
-      $('upMsg').innerText = (data && data.error) || 'Ошибка сервера';
-      busy = false; draw(); return;
+      if (!minesBetVal || minesBetVal <= 0) return;
+            const res = await api('/api/bet', {user_id: userId, bet: minesBetVal});
+            if (!res || !res.ok) { msg.innerText = (res && res.error) || 'Недостаточно звёзд'; return; }
+            document.getElementById('balance').innerText = res.balance.toLocaleString();
+            minesActive = true; minesOpened = 0; minesMultVal = 1.0; minesBombs = new Array();
+            while (minesBombs.length < 5) { let r = Math.floor(Math.random() * 25); if (!minesBombs.includes(r)) minesBombs.push(r); }
+            initMinesGrid(); document.getElementById('minesMult').innerText = '1.00x';
+            btn.className = 'main-btn case-btn'; btn.innerText = 'Забрать выигрыш'; msg.innerText = 'Выбирай клетки!';
+        } else if (minesOpened > 0) {
+            minesActive = false;
+            const win = Math.floor(minesBetVal * minesMultVal);
+            btn.className = 'main-btn'; btn.innerText = 'Начать игру';
+            const res = await api('/api/win', {user_id: userId, amount: win});
+            if (res && res.ok) document.getElementById('balance').innerText = res.balance.toLocaleString();
+            msg.innerText = `💎 Забрал +${win.toLocaleString()} ⭐!`;
+        }
     }
-    angle += 1800 + ((data.roll * 360 - angle % 360) + 360) % 360;
-    $('upNeedle').style.transition = 'transform 4s cubic-bezier(.1,.8,.2,1)';
-    $('upNeedle').style.transform = `rotate(${angle}deg)`;
-    setTimeout(() => {
-      inventory = data.inventory; renderInventory();
-      $('balance').innerText = data.balance.toLocaleString();
-      $('upMsg').innerText = data.win ? '🎉 Получилось! Подарок в инвентаре' : 'Не повезло, ставка сгорела';
-      busy = false; fill();
-    }, 4100);
-  };
-})();
+
+    function clickMine(idx) {
+        if (!minesActive) return;
+        const tile = document.getElementById('mt_' + idx);
+        if (tile.dataset.open) return;
+        tile.dataset.open = '1';
+        if (minesBombs.includes(idx)) {
+            minesActive = false;
+            minesBombs.forEach(b => { const t = document.getElementById('mt_' + b); t.classList.add('open-bomb'); t.innerText = '💣'; });
+            document.getElementById('minesMsg').innerText = '💥 Попал на бомбу!';
+            const btn = document.getElementById('minesBtn'); btn.className = 'main-btn'; btn.innerText = 'Начать игру';
+        } else {
+            minesOpened++;
+            minesMultVal = +(minesMultVal * 1.24).toFixed(2);
+            tile.classList.add('open-gem'); tile.innerText = '💎';
+            document.getElementById('minesMult').innerText = minesMultVal.toFixed(2) + 'x';
+            document.getElementById('minesBtn').innerText = `Забрать ${Math.floor(minesBetVal * minesMultVal).toLocaleString()} ⭐`;
+        }
+    }
+
+    async function openCase() {
+        if (isSpinning) return;
+        const btn = document.getElementById('openCaseBtn'), msg = document.getElementById('caseMsg');
+        isSpinning = true; btn.disabled = true; msg.innerText = 'Открываем 3D кейс...';
+        const data = await api('/api/open_case', {user_id: userId});
+        if (!data || !data.ok) { msg.innerText = (data && data.error) || 'Ошибка'; isSpinning = false; btn.disabled = false; return; }
+        const keys = Object.keys(catalog), cTrack = document.getElementById('caseTrack');
+        let list = new Array();
+        for (let i = 0; i < 40; i++) {
+            const k = (i === 34) ? data.won_key : keys[Math.floor(Math.random() * keys.length)];
+            const it = catalog[k];
+            const shortName = it.name.split('#').shift();
+            list.push(`<div class="nft-cell" style="background:${it.bg}">${nftMediaHtml(it, 52)}<div style="font-size:10px;font-weight:800">${shortName}</div></div>`);
+        }
+        cTrack.style.transition = 'none'; cTrack.style.transform = 'translateX(0px)'; cTrack.innerHTML = list.join(''); cTrack.offsetHeight;
+        const offset = (34 * 96) - (document.querySelector('.case-wrap').offsetWidth / 2) + 45;
+        cTrack.style.transition = 'transform 3.5s cubic-bezier(0.12, 0.85, 0.25, 1)'; cTrack.style.transform = `translateX(-${offset}px)`;
+        setTimeout(() => {
+            const won = catalog[data.won_key];
+            document.getElementById('balance').innerText = data.balance.toLocaleString();
+            inventory = data.inventory; renderInventory();
+            msg.innerText = `🎉 Выпал ${won.name} (${won.price.toLocaleString()} ⭐)!`;
+            isSpinning = false; btn.disabled = false;
+        }, 3600);
+    }
+
+    async function sellNft(idx) {
+        const data = await api('/api/sell_nft', {user_id: userId, index: idx});
+        if (data && data.ok) { document.getElementById('balance').innerText = data.balance.toLocaleString(); inventory = data.inventory; renderInventory(); }
+    }
+
+    // АПГРЕЙД 3D NFT (встраивается автоматически)
+    (function() {
+        const st = document.createElement('style');
+        st.textContent = `.game-switcher{grid-template-columns:repeat(4,1fr)}.upg-wheel{position:relative;width:170px;height:170px;margin:6px auto 14px;border-radius:50%;background:#0d101b;border:4px solid #2a304a;display:flex;align-items:center;justify-content:center}.upg-ring{position:absolute;inset:4px;border-radius:50%;background:#1e2235}.upg-in{position:relative;width:116px;height:116px;border-radius:50%;background:#141826;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:2;border:2px solid #2c334f}.upg-ptr{position:absolute;inset:-8px;z-index:5;transition:transform 3.4s cubic-bezier(0.12,0.85,0.22,1)}.upg-ptr::after{content:'';display:block;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:16px solid #ffcc00;margin:0 auto}.upg-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.upg-box{background:#0d101b;border:1px solid #2a304a;border-radius:14px;padding:8px;text-align:center}.upg-box select{width:100%;background:#191e30;color:#fff;border:1px solid #353d5c;border-radius:8px;padding:6px;font-size:11px;font-weight:700;margin-top:6px}`;
+        document.head.appendChild(st);
+        document.querySelector('.game-switcher').insertAdjacentHTML('beforeend', '<div class="g-tab" onclick="switchSubGame(\'upgrade\', this)">⚡ Апгрейд</div>');
+        document.getElementById('tab-game').insertAdjacentHTML('beforeend', '<div id="sub-upgrade" class="subgame card"><div class="title"><span>⚡ Апгрейд 3D NFT</span><span style="font-size:12px;color:#2ecc71;">до 85%</span></div><div class="upg-wheel"><div id="upgRing" class="upg-ring"></div><div id="upgPtr" class="upg-ptr"></div><div class="upg-in"><div style="font-size:11px;color:#8c96b8;">ШАНС</div><div id="upgCh" style="font-size:24px;font-weight:900;color:#2ecc71;">0%</div></div></div><div class="upg-grid"><div class="upg-box"><div style="font-size:11px;color:#8c96b8;">ТВОЙ NFT</div><div id="upgFromImg" style="height:54px;display:flex;align-items:center;justify-content:center;">📦</div><select id="upgFrom" onchange="updUpg()"></select></div><div class="upg-box"><div style="font-size:11px;color:#ffcc00;">ЦЕЛЬ</div><div id="upgToImg" style="height:54px;display:flex;align-items:center;justify-content:center;">🔥</div><select id="upgTo" onchange="updUpg()"></select></div></div><button id="upgBtn" class="main-btn case-btn" onclick="doUpg()">Улучшить NFT</button><div id="upgMsg" class="msg-box">Выбери NFT слева и цель справа!</div></div>');
+    })();
+
+    function updUpg() {
+        const f = document.getElementById('upgFrom'), t = document.getElementById('upgTo');
+        if (!f || !t || !Object.keys(catalog).length) return;
+        if (f.options.length !== (inventory.length || 1)) {
+            f.innerHTML = inventory.length ? inventory.map((k, i) => `<option value="${i}">${catalog[k].name.split('#').shift()} (${catalog[k].price/1000}K)</option>`).join('') : '<option value="-1">Нет NFT</option>';
+        }
+        if (!t.options.length) {
+            t.innerHTML = Object.keys(catalog).map(k => `<option value="${k}">${catalog[k].name.split('#').shift()} (${catalog[k].price/1000}K)</option>`).join('');
+        }
+        const fi = parseInt(f.value), ti = catalog[t.value];
+        if (ti) document.getElementById('upgToImg').innerHTML = nftMediaHtml(ti, 50);
+        if (fi >= 0 && inventory.length > fi && ti) {
+            const fm = catalog[inventory.at(fi)];
+            document.getElementById('upgFromImg').innerHTML = nftMediaHtml(fm, 50);
+            const ch = ti.price > fm.price ? Math.min(85, +((fm.price / ti.price) * 85).toFixed(1)) : 0;
+            document.getElementById('upgCh').innerText = ch + '%';
+            document.getElementById('upgRing').style.background = ch ? `conic-gradient(#2ecc71 0% ${ch}%, #1e2235 ${ch}% 100%)` : '#1e2235';
+        } else {
+            document.getElementById('upgFromImg').innerHTML = '📦';
+            document.getElementById('upgCh').innerText = '0%';
+            document.getElementById('upgRing').style.background = '#1e2235';
+        }
+    }
+    setInterval(updUpg, 1500);
+
+    async function doUpg() {
+        if (isSpinning) return;
+        const fi = parseInt(document.getElementById('upgFrom').value), tk = document.getElementById('upgTo').value, msg = document.getElementById('upgMsg'), btn = document.getElementById('upgBtn');
+        if (fi < 0) { msg.innerText = 'Сначала выбей NFT в кейсе!'; return; }
+        isSpinning = true; btn.disabled = true; msg.innerText = 'Крутим колесо...';
+        const data = await api('/api/upgrade_nft', {user_id: userId, from_index: fi, target_key: tk});
+        if (!data || !data.ok) { msg.innerText = (data && data.error) || 'Ошибка'; isSpinning = false; btn.disabled = false; return; }
+        const ptr = document.getElementById('upgPtr');
+        ptr.style.transition = 'none'; ptr.style.transform = 'rotate(0deg)'; ptr.offsetHeight;
+        ptr.style.transition = 'transform 3.4s cubic-bezier(0.12,0.85,0.22,1)';
+        ptr.style.transform = `rotate(${1440 + Math.round((data.roll / 100) * 360)}deg)`;
+        setTimeout(() => {
+            inventory = data.inventory; renderInventory(); document.getElementById('upgFrom').innerHTML = ''; updUpg();
+            msg.innerText = data.success ? `🎉 УСПЕХ! Получен ${catalog[tk].name}!` : `💥 Мимо (${data.roll}% при шансе ${data.chance}%)`;
+            isSpinning = false; btn.disabled = false;
+        }, 3500);
+    }
+
+    setTimeout(loadState, 300);
 </script>
 </body>
 </html>
