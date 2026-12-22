@@ -14,6 +14,19 @@ TG_API = "https://" + "api.telegram.org/bot"
 
 app = FastAPI()
 
+NFT_CATALOG = {
+    "chill_flame": {"name": "Chill Flame #174414", "model": "Flamethrower (0.5%)", "bg": "linear-gradient(135deg, #ff4b2b, #ff416c)", "icon": "🔥", "price": 150000, "weight": 2},
+    "pepe_milano": {"name": "Plush Pepe #1240", "model": "Milano (2%)", "bg": "linear-gradient(135deg, #4b6cb7, #182848)", "icon": "🐸", "price": 100000, "weight": 4},
+    "pepe_kungfu": {"name": "Plush Pepe #1620", "model": "Kung Fu Pepe (2%)", "bg": "linear-gradient(135deg, #f12711, #f5af19)", "icon": "🥋", "price": 80000, "weight": 5},
+    "scared_cat": {"name": "Scared Cat #14773", "model": "Cat Nukem (4%)", "bg": "linear-gradient(135deg, #134e5e, #71b280)", "icon": "🐱", "price": 45000, "weight": 8},
+    "witch_hat": {"name": "Witch Hat #6077", "model": "Mystic Hat (3%)", "bg": "linear-gradient(135deg, #654ea3, #eaafc8)", "icon": "🧙‍♀️", "price": 30000, "weight": 11},
+    "input_key": {"name": "Input Key #19056", "model": "Black Hole (2%)", "bg": "linear-gradient(135deg, #603813, #b29f94)", "icon": "🔑", "price": 20000, "weight": 15},
+    "hex_pot": {"name": "Hex Pot #23284", "model": "Full Moon (2.5%)", "bg": "linear-gradient(135deg, #56ab2f, #a8e063)", "icon": "🧪", "price": 15000, "weight": 18},
+    "eternal_candle": {"name": "Eternal Candle #38126", "model": "Sacred Flame", "bg": "linear-gradient(135deg, #b92b27, #1565c0)", "icon": "🕯️", "price": 10000, "weight": 22},
+    "eternal_rose": {"name": "Eternal Rose #31812", "model": "Crimson Bloom", "bg": "linear-gradient(135deg, #cb2d3e, #ef473a)", "icon": "🌹", "price": 7000, "weight": 28},
+    "xmas_stocking": {"name": "Xmas Stocking #190470", "model": "Light Show (1%)", "bg": "linear-gradient(135deg, #11998e, #38ef7d)", "icon": "🧦", "price": 3500, "weight": 37}
+}
+
 def bot_polling():
     if not BOT_TOKEN:
         return
@@ -29,7 +42,7 @@ def bot_polling():
                 if chat_id:
                     requests.post(f"{TG_API}{BOT_TOKEN}/sendMessage", json={
                         "chat_id": chat_id,
-                        "text": "👋 Добро пожаловать в RubUp Stars!\nЗабирай 10 000 ⭐ каждые 5 минут и крути рулетку.",
+                        "text": "👋 Добро пожаловать в RubUp Stars!\nЗабирай 10 000 ⭐ каждые 5 минут, крути рулетку и выбивай редкие NFT!",
                         "reply_markup": {
                             "inline_keyboard": [[
                                 {"text": "🎰 Играть в RubUp Stars", "web_app": {"url": APP_URL}}
@@ -48,8 +61,13 @@ def init_db():
         user_id INTEGER PRIMARY KEY,
         balance INTEGER DEFAULT 10000,
         last_claim INTEGER DEFAULT 0,
-        completed_tasks TEXT DEFAULT ''
+        completed_tasks TEXT DEFAULT '',
+        inventory TEXT DEFAULT ''
     )""")
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN inventory TEXT DEFAULT ''")
+    except Exception:
+        pass
     conn.commit()
     conn.close()
 
@@ -67,17 +85,23 @@ class SpinReq(BaseModel):
     bet: int
     color: str
 
+class SellReq(BaseModel):
+    user_id: int
+    index: int
+
 def get_user(user_id: int):
     conn = sqlite3.connect("game.db")
     c = conn.cursor()
-    c.execute("SELECT balance, last_claim, completed_tasks FROM users WHERE user_id = ?", (user_id,))
+    c.execute("SELECT balance, last_claim, completed_tasks, inventory FROM users WHERE user_id = ?", (user_id,))
     row = c.fetchone()
     if not row:
-        c.execute("INSERT INTO users (user_id, balance, last_claim, completed_tasks) VALUES (?, 10000, 0, '')", (user_id,))
+        c.execute("INSERT INTO users (user_id, balance, last_claim, completed_tasks, inventory) VALUES (?, 10000, 0, '', '')", (user_id,))
         conn.commit()
-        row = (10000, 0, "")
+        row = (10000, 0, "", "")
     conn.close()
-    return {"balance": row[0], "last_claim": row[1], "tasks": row[2].split(",") if row[2] else []}
+    inv = row[3].split(",") if row[3] else []
+    tasks = row[2].split(",") if row[2] else []
+    return {"balance": row[0], "last_claim": row[1], "tasks": tasks, "inventory": inv}
 
 @app.get("/", response_class=HTMLResponse)
 def index():
@@ -89,7 +113,7 @@ def api_state(req: UserReq):
     user = get_user(req.user_id)
     now = int(time.time())
     wait_seconds = max(0, 300 - (now - user["last_claim"]))
-    return {"balance": user["balance"], "wait_seconds": wait_seconds, "tasks": user["tasks"]}
+    return {"balance": user["balance"], "wait_seconds": wait_seconds, "tasks": user["tasks"], "inventory": user["inventory"], "catalog": NFT_CATALOG}
 
 @app.post("/api/claim")
 def api_claim(req: UserReq):
@@ -97,7 +121,6 @@ def api_claim(req: UserReq):
     now = int(time.time())
     if now - user["last_claim"] < 300:
         return {"ok": False, "wait_seconds": 300 - (now - user["last_claim"])}
-    
     new_balance = user["balance"] + 10000
     conn = sqlite3.connect("game.db")
     conn.execute("UPDATE users SET balance = ?, last_claim = ? WHERE user_id = ?", (new_balance, now, req.user_id))
@@ -110,13 +133,10 @@ def api_task(req: TaskReq):
     user = get_user(req.user_id)
     if req.task_id in user["tasks"]:
         return {"ok": False, "error": "Задание уже выполнено"}
-    
     user["tasks"].append(req.task_id)
     new_balance = user["balance"] + 5000
-    tasks_str = ",".join(user["tasks"])
-    
     conn = sqlite3.connect("game.db")
-    conn.execute("UPDATE users SET balance = ?, completed_tasks = ? WHERE user_id = ?", (new_balance, tasks_str, req.user_id))
+    conn.execute("UPDATE users SET balance = ?, completed_tasks = ? WHERE user_id = ?", (new_balance, ",".join(user["tasks"]), req.user_id))
     conn.commit()
     conn.close()
     return {"ok": True, "balance": new_balance, "tasks": user["tasks"]}
@@ -126,17 +146,45 @@ def api_spin(req: SpinReq):
     user = get_user(req.user_id)
     if req.bet <= 0 or req.bet > user["balance"]:
         return {"ok": False, "error": "Недостаточно звезд"}
-    
     roll = random.randint(0, 14)
     win_color = "green" if roll == 0 else ("red" if roll <= 7 else "black")
-    
     multiplier = 14 if (win_color == "green" and req.color == "green") else (2 if win_color == req.color else 0)
     win_amount = req.bet * multiplier
     new_balance = user["balance"] - req.bet + win_amount
-    
     conn = sqlite3.connect("game.db")
     conn.execute("UPDATE users SET balance = ? WHERE user_id = ?", (new_balance, req.user_id))
     conn.commit()
     conn.close()
-    
     return {"ok": True, "roll": roll, "win_color": win_color, "win_amount": win_amount, "balance": new_balance}
+
+@app.post("/api/open_case")
+def api_open_case(req: UserReq):
+    case_price = 10000
+    user = get_user(req.user_id)
+    if user["balance"] < case_price:
+        return {"ok": False, "error": "Нужно 10 000 ⭐ для открытия кейса"}
+    keys = list(NFT_CATALOG.keys())
+    weights = [NFT_CATALOG[k]["weight"] for k in keys]
+    won_key = random.choices(keys, weights=weights, k=1)[0]
+    user["inventory"].append(won_key)
+    new_balance = user["balance"] - case_price
+    conn = sqlite3.connect("game.db")
+    conn.execute("UPDATE users SET balance = ?, inventory = ? WHERE user_id = ?", (new_balance, ",".join(user["inventory"]), req.user_id))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "won_key": won_key, "balance": new_balance, "inventory": user["inventory"]}
+
+@app.post("/api/sell_nft")
+def api_sell_nft(req: SellReq):
+    user = get_user(req.user_id)
+    inv = user["inventory"]
+    if req.index < 0 or req.index >= len(inv):
+        return {"ok": False, "error": "Предмет не найден"}
+    nft_key = inv.pop(req.index)
+    price = NFT_CATALOG.get(nft_key, {}).get("price", 1000)
+    new_balance = user["balance"] + price
+    conn = sqlite3.connect("game.db")
+    conn.execute("UPDATE users SET balance = ?, inventory = ? WHERE user_id = ?", (new_balance, ",".join(inv), req.user_id))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "balance": new_balance, "inventory": inv}
