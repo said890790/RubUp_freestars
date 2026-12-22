@@ -11,20 +11,21 @@ from pydantic import BaseModel
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 APP_URL = "https://rubup-freestars.onrender.com/"
 TG_API = "https://" + "api.telegram.org/bot"
+NFT_IMG = "https://" + "https://fragment.com"
 
 app = FastAPI()
 
 NFT_CATALOG = {
-    "chill_flame": {"name": "Chill Flame #174414", "model": "Flamethrower (0.5%)", "bg": "linear-gradient(135deg, #ff4b2b, #ff416c)", "icon": "🔥", "price": 150000, "weight": 2},
-    "pepe_milano": {"name": "Plush Pepe #1240", "model": "Milano (2%)", "bg": "linear-gradient(135deg, #4b6cb7, #182848)", "icon": "🐸", "price": 100000, "weight": 4},
-    "pepe_kungfu": {"name": "Plush Pepe #1620", "model": "Kung Fu Pepe (2%)", "bg": "linear-gradient(135deg, #f12711, #f5af19)", "icon": "🥋", "price": 80000, "weight": 5},
-    "scared_cat": {"name": "Scared Cat #14773", "model": "Cat Nukem (4%)", "bg": "linear-gradient(135deg, #134e5e, #71b280)", "icon": "🐱", "price": 45000, "weight": 8},
-    "witch_hat": {"name": "Witch Hat #6077", "model": "Mystic Hat (3%)", "bg": "linear-gradient(135deg, #654ea3, #eaafc8)", "icon": "🧙‍♀️", "price": 30000, "weight": 11},
-    "input_key": {"name": "Input Key #19056", "model": "Black Hole (2%)", "bg": "linear-gradient(135deg, #603813, #b29f94)", "icon": "🔑", "price": 20000, "weight": 15},
-    "hex_pot": {"name": "Hex Pot #23284", "model": "Full Moon (2.5%)", "bg": "linear-gradient(135deg, #56ab2f, #a8e063)", "icon": "🧪", "price": 15000, "weight": 18},
-    "eternal_candle": {"name": "Eternal Candle #38126", "model": "Sacred Flame", "bg": "linear-gradient(135deg, #b92b27, #1565c0)", "icon": "🕯️", "price": 10000, "weight": 22},
-    "eternal_rose": {"name": "Eternal Rose #31812", "model": "Crimson Bloom", "bg": "linear-gradient(135deg, #cb2d3e, #ef473a)", "icon": "🌹", "price": 7000, "weight": 28},
-    "xmas_stocking": {"name": "Xmas Stocking #190470", "model": "Light Show (1%)", "bg": "linear-gradient(135deg, #11998e, #38ef7d)", "icon": "🧦", "price": 3500, "weight": 37}
+    "chill_flame": {"name": "Chill Flame #174414", "model": "Flamethrower (0.5%)", "bg": "linear-gradient(135deg, #ff4b2b, #ff416c)", "img": NFT_IMG + "chillflame-174414.medium.jpg", "icon": "🔥", "price": 150000, "weight": 2},
+    "pepe_milano": {"name": "Plush Pepe #1240", "model": "Milano (2%)", "bg": "linear-gradient(135deg, #4b6cb7, #182848)", "img": NFT_IMG + "plushpepe-1240.medium.jpg", "icon": "🐸", "price": 100000, "weight": 4},
+    "pepe_kungfu": {"name": "Plush Pepe #1620", "model": "Kung Fu Pepe (2%)", "bg": "linear-gradient(135deg, #f12711, #f5af19)", "img": NFT_IMG + "plushpepe-1620.medium.jpg", "icon": "🥋", "price": 80000, "weight": 5},
+    "scared_cat": {"name": "Scared Cat #14773", "model": "Cat Nukem (4%)", "bg": "linear-gradient(135deg, #134e5e, #71b280)", "img": NFT_IMG + "scaredcat-14773.medium.jpg", "icon": "🐱", "price": 45000, "weight": 8},
+    "witch_hat": {"name": "Witch Hat #6077", "model": "Mystic Hat (3%)", "bg": "linear-gradient(135deg, #654ea3, #eaafc8)", "img": NFT_IMG + "witchhat-6077.medium.jpg", "icon": "🧙‍♀️", "price": 30000, "weight": 11},
+    "input_key": {"name": "Input Key #19056", "model": "Black Hole (2%)", "bg": "linear-gradient(135deg, #603813, #b29f94)", "img": NFT_IMG + "inputkey-19056.medium.jpg", "icon": "🔑", "price": 20000, "weight": 15},
+    "hex_pot": {"name": "Hex Pot #23284", "model": "Full Moon (2.5%)", "bg": "linear-gradient(135deg, #56ab2f, #a8e063)", "img": NFT_IMG + "hexpot-23284.medium.jpg", "icon": "🧪", "price": 15000, "weight": 18},
+    "eternal_candle": {"name": "Eternal Candle #38126", "model": "Sacred Flame", "bg": "linear-gradient(135deg, #b92b27, #1565c0)", "img": NFT_IMG + "eternalcandle-38126.medium.jpg", "icon": "🕯️", "price": 10000, "weight": 22},
+    "eternal_rose": {"name": "Eternal Rose #31812", "model": "Crimson Bloom", "bg": "linear-gradient(135deg, #cb2d3e, #ef473a)", "img": NFT_IMG + "eternalrose-31812.medium.jpg", "icon": "🌹", "price": 7000, "weight": 28},
+    "xmas_stocking": {"name": "Xmas Stocking #190470", "model": "Light Show (1%)", "bg": "linear-gradient(135deg, #11998e, #38ef7d)", "img": NFT_IMG + "xmasstocking-190470.medium.jpg", "icon": "🧦", "price": 3500, "weight": 37}
 }
 
 def bot_polling():
@@ -42,7 +43,7 @@ def bot_polling():
                 if chat_id:
                     requests.post(f"{TG_API}{BOT_TOKEN}/sendMessage", json={
                         "chat_id": chat_id,
-                        "text": "👋 Добро пожаловать в RubUp Stars!\nЗабирай 10 000 ⭐ каждые 5 минут, крути рулетку и выбивай редкие NFT!",
+                        "text": "👋 Добро пожаловать в RubUp Stars 3D!\nЗабирай 10 000 ⭐ каждые 5 минут, играй в Рулетку, Краш, Мины и выбивай настоящие 3D NFT!",
                         "reply_markup": {
                             "inline_keyboard": [[
                                 {"text": "🎰 Играть в RubUp Stars", "web_app": {"url": APP_URL}}
@@ -84,6 +85,14 @@ class SpinReq(BaseModel):
     user_id: int
     bet: int
     color: str
+
+class BetReq(BaseModel):
+    user_id: int
+    bet: int
+
+class WinReq(BaseModel):
+    user_id: int
+    amount: int
 
 class SellReq(BaseModel):
     user_id: int
@@ -156,6 +165,28 @@ def api_spin(req: SpinReq):
     conn.commit()
     conn.close()
     return {"ok": True, "roll": roll, "win_color": win_color, "win_amount": win_amount, "balance": new_balance}
+
+@app.post("/api/bet")
+def api_bet(req: BetReq):
+    user = get_user(req.user_id)
+    if req.bet <= 0 or req.bet > user["balance"]:
+        return {"ok": False, "error": "Недостаточно звезд"}
+    new_balance = user["balance"] - req.bet
+    conn = sqlite3.connect("game.db")
+    conn.execute("UPDATE users SET balance = ? WHERE user_id = ?", (new_balance, req.user_id))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "balance": new_balance}
+
+@app.post("/api/win")
+def api_win(req: WinReq):
+    user = get_user(req.user_id)
+    new_balance = user["balance"] + max(0, req.amount)
+    conn = sqlite3.connect("game.db")
+    conn.execute("UPDATE users SET balance = ? WHERE user_id = ?", (new_balance, req.user_id))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "balance": new_balance}
 
 @app.post("/api/open_case")
 def api_open_case(req: UserReq):
